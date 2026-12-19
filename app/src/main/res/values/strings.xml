@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">Next Study</string>
+    <string name="brand_wordmark">NEXT STUDY</string>
+    <string name="brand_tagline">Learn Smarter, Online &amp; Offline</string>
+    <string name="admin_badge_label">Administrator: Chiteej</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_in_subtitle">Secure Google account sign-in for students and administrators. Email/Password login requires enabling Email/Password provider in Firebase Console.</string>
+    <string name="payment_screenshot_prompt_np">यदि तपाईंले भुक्तानी गर्नुभएको छ तर तपाईंको Subscription सक्रिय भएको छैन भने, भुक्तानी भएको Screenshot यहाँ पठाउनुहोस्।</string>
+    <string name="payment_screenshot_prompt_en">If you have completed your payment but your subscription has not been activated, upload your payment screenshot here for administrator review.</string>
+    <string name="recipient_name">Krishna Kumari Dahal</string>
+    <string name="recipient_contact">9705649863</string>
+    <string name="plan_monthly_title">Monthly Plan</string>
+    <string name="plan_monthly_price">NPR 100</string>
+    <string name="plan_monthly_duration">Valid for 30 days</string>
+    <string name="plan_yearly_title">Yearly Plan</string>
+    <string name="plan_yearly_price">NPR 500</string>
+    <string name="plan_yearly_duration">Valid for 365 days</string>
+    <string name="error_network_required">Internet connection is required for this feature.</string>
+</resources>

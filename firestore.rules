@@ -1,0 +1,607 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'lamichhanechiteej@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+             data.role in ['student', 'super_admin'] &&
+             data.subscriptionStatus in ['active', 'inactive', 'expired', 'cancelled'] &&
+             data.planType in ['none', 'weekly', 'monthly', 'yearly', 'admin_free'] &&
+             data.freeAccess is bool &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             (!('selectedClass' in data) || (data.selectedClass is int && data.selectedClass >= 5 && data.selectedClass <= 10)) &&
+             (!('language' in data) || data.language in ['en', 'ne']) &&
+             (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+             (!('quietHoursStart' in data) || (data.quietHoursStart is int && data.quietHoursStart >= 0 && data.quietHoursStart <= 23)) &&
+             (!('quietHoursEnd' in data) || (data.quietHoursEnd is int && data.quietHoursEnd >= 0 && data.quietHoursEnd <= 23)) &&
+             (!('currentStreak' in data) || (data.currentStreak is int && data.currentStreak >= 0 && data.currentStreak <= 5000)) &&
+             (!('longestStreak' in data) || (data.longestStreak is int && data.longestStreak >= 0 && data.longestStreak <= 5000)) &&
+             (!('lastStudyDate' in data) || (data.lastStudyDate is string && data.lastStudyDate.size() <= 20)) &&
+             (!('studyDays' in data) || (data.studyDays is list && data.studyDays.size() <= 400 && (data.studyDays.size() == 0 || data.studyDays[0] is string))) &&
+             (!('weeklyStudyMinutes' in data) || (data.weeklyStudyMinutes is int && data.weeklyStudyMinutes >= 0 && data.weeklyStudyMinutes <= 10080)) &&
+             (!('online' in data) || data.online is bool) &&
+             (!('blockedUserIds' in data) || (data.blockedUserIds is list && data.blockedUserIds.size() <= 200 && (data.blockedUserIds.size() == 0 || data.blockedUserIds[0] is string))) &&
+             (!('aiQuestionsCount' in data) || (data.aiQuestionsCount is int && data.aiQuestionsCount >= 0 && data.aiQuestionsCount <= 1000000)) &&
+             (!('aiDailyDate' in data) || (data.aiDailyDate is string && data.aiDailyDate.size() <= 20)) &&
+             (!('aiDailyCount' in data) || (data.aiDailyCount is int && data.aiDailyCount >= 0 && data.aiDailyCount <= 10000)) &&
+             (!('subscriptionStartAt' in data) || isValidTimestamp(data.subscriptionStartAt)) &&
+             (!('subscriptionExpiryAt' in data) || data.subscriptionExpiryAt is timestamp) &&
+             (!('lastSeenAt' in data) || isValidTimestamp(data.lastSeenAt));
+    }
+
+    function isValidDirectoryEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.selectedClass is int && data.selectedClass >= 5 && data.selectedClass <= 10 &&
+             data.visibility == 'students' &&
+             data.online is bool &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             (!('lastSeenAt' in data) || isValidTimestamp(data.lastSeenAt)) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudyResource(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+             data.classLevel is int && data.classLevel >= 5 && data.classLevel <= 10 &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 80 &&
+             data.chapter is string && data.chapter.size() >= 1 && data.chapter.size() <= 150 &&
+             data.lessonNumber is int && data.lessonNumber >= 1 && data.lessonNumber <= 200 &&
+             data.contentType in ['PDF', 'NOTES', 'PRACTICE'] &&
+             data.visibility == 'public' &&
+             (!('fileUrl' in data) || (data.fileUrl is string && data.fileUrl.size() <= 2000)) &&
+             (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 500)) &&
+             (!('bodyText' in data) || (data.bodyText is string && data.bodyText.size() <= 50000)) &&
+             data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 52428800 &&
+             (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 100));
+    }
+
+    function isValidPrivatePdf(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             (!('subject' in data) || (data.subject is string && data.subject.size() <= 80)) &&
+             (!('localUri' in data) || (data.localUri is string && data.localUri.size() <= 2000)) &&
+             data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 52428800 &&
+             (!('pageCount' in data) || (data.pageCount is int && data.pageCount >= 0 && data.pageCount <= 5000));
+    }
+
+    function isValidPracticeQuestion(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.classLevel is int && data.classLevel >= 5 && data.classLevel <= 10 &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 80 &&
+             data.chapter is string && data.chapter.size() >= 1 && data.chapter.size() <= 150 &&
+             data.questionType in ['MCQ', 'SHORT', 'NUMERICAL', 'TRUE_FALSE'] &&
+             data.difficulty in ['EASY', 'MEDIUM', 'HARD'] &&
+             data.prompt is string && data.prompt.size() >= 3 && data.prompt.size() <= 2000 &&
+             (!('options' in data) || (data.options is list && data.options.size() <= 8 && (data.options.size() == 0 || data.options[0] is string))) &&
+             data.correctAnswer is string && data.correctAnswer.size() >= 1 && data.correctAnswer.size() <= 500 &&
+             data.explanation is string && data.explanation.size() >= 1 && data.explanation.size() <= 2000 &&
+             data.visibility == 'public';
+    }
+
+    function isValidPaymentReport(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+             data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 180 &&
+             data.planType in ['weekly', 'monthly'] &&
+             data.claimedAmountNpr in [20, 50] &&
+             ((data.planType == 'weekly' && data.claimedAmountNpr == 20) ||
+              (data.planType == 'monthly' && data.claimedAmountNpr == 50)) &&
+             data.provider in ['qr', 'esewa', 'khalti'] &&
+             (!('transactionRef' in data) || (data.transactionRef is string && data.transactionRef.size() <= 120)) &&
+             (!('message' in data) || (data.message is string && data.message.size() <= 1500)) &&
+             (!('screenshotData' in data) || (data.screenshotData is string && data.screenshotData.size() <= 600000)) &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1500)) &&
+             (!('internalNote' in data) || (data.internalNote is string && data.internalNote.size() <= 1500)) &&
+             data.subscriptionActivated is bool;
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.provider in ['qr', 'esewa', 'khalti', 'admin_grant'] &&
+             data.transactionId is string && data.transactionId.size() >= 2 && data.transactionId.size() <= 120 &&
+             data.amountNpr is int && data.amountNpr >= 0 && data.amountNpr <= 100000 &&
+             data.currency == 'NPR' &&
+             data.planType in ['weekly', 'monthly', 'yearly', 'admin_free'] &&
+             data.status in ['verified', 'failed', 'refunded'] &&
+             data.subscriptionActivated is bool &&
+             (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120)) &&
+             (!('studentEmail' in data) || (data.studentEmail is string && data.studentEmail.size() <= 180)) &&
+             (!('expiryAt' in data) || data.expiryAt is timestamp);
+    }
+
+    function isValidSubscriptionHistory(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 60 &&
+             data.planType is string && data.planType.size() >= 2 && data.planType.size() <= 40 &&
+             (!('daysDelta' in data) || (data.daysDelta is int && data.daysDelta >= -3650 && data.daysDelta <= 3650)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 1000));
+    }
+
+    function isValidConversation(data) {
+      return data.participantIds is list && data.participantIds.size() == 2 &&
+             data.participantIds[0] is string && data.participantIds[1] is string &&
+             data.participantIds[0] != data.participantIds[1] &&
+             data.lastMessage is string && data.lastMessage.size() <= 1000 &&
+             data.lastSenderId is string && data.lastSenderId.size() <= 128 &&
+             (!('participantNames' in data) || data.participantNames is map) &&
+             (!('unreadCounts' in data) || data.unreadCounts is map);
+    }
+
+    function isValidChatMessage(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && data.memberUids[1] is string &&
+             data.senderId is string && data.senderId == request.auth.uid &&
+             request.auth.uid in data.memberUids &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 2000;
+    }
+
+    function isValidNotification(data) {
+      return data.audience in ['all', 'user', 'admin'] &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+             data.category in ['announcement', 'study', 'payment_alert', 'subscription'] &&
+             (!('targetUserId' in data) || (data.targetUserId is string && data.targetUserId.size() <= 128)) &&
+             (!('read' in data) || data.read is bool);
+    }
+
+    function isValidBookmark(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.resourceId is string && data.resourceId.size() >= 1 && data.resourceId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.pageNumber is int && data.pageNumber >= 1 && data.pageNumber <= 5000;
+    }
+
+    function isValidStudyNote(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             (!('resourceId' in data) || (data.resourceId is string && data.resourceId.size() <= 128)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.content is string && data.content.size() <= 20000 &&
+             (!('subject' in data) || (data.subject is string && data.subject.size() <= 80)) &&
+             (!('classLevel' in data) || (data.classLevel is int && data.classLevel >= 5 && data.classLevel <= 10));
+    }
+
+    function isValidAnnotation(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.resourceId is string && data.resourceId.size() >= 1 && data.resourceId.size() <= 128 &&
+             data.pageNumber is int && data.pageNumber >= 1 && data.pageNumber <= 5000 &&
+             (!('strokesJson' in data) || (data.strokesJson is string && data.strokesJson.size() <= 200000)) &&
+             (!('noteText' in data) || (data.noteText is string && data.noteText.size() <= 5000));
+    }
+
+    function isValidPracticeAttempt(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.classLevel is int && data.classLevel >= 5 && data.classLevel <= 10 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+             data.chapter is string && data.chapter.size() >= 1 && data.chapter.size() <= 150 &&
+             data.score is int && data.score >= 0 && data.score <= 1000 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 1000 &&
+             data.score <= data.totalQuestions;
+    }
+
+    function isValidAiMessage(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 12000 &&
+             (!('language' in data) || data.language in ['en', 'ne']);
+    }
+
+    function isValidAbuseReport(data) {
+      return data.reporterId is string && data.reporterId == request.auth.uid &&
+             data.reportedUserId is string && data.reportedUserId.size() >= 1 && data.reportedUserId.size() <= 128 &&
+             (!('conversationId' in data) || (data.conversationId is string && data.conversationId.size() <= 200)) &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 1000 &&
+             data.status in ['open', 'reviewed'];
+    }
+
+    function isValidAppConfig(data) {
+      return data.esewaConfigured is bool &&
+             data.khaltiConfigured is bool &&
+             (!('backendVerificationUrl' in data) || (data.backendVerificationUrl is string && data.backendVerificationUrl.size() <= 500)) &&
+             data.studentPdfUploadsEnabled is bool &&
+             (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() <= 120)) &&
+             (!('recipientPhone' in data) || (data.recipientPhone is string && data.recipientPhone.size() <= 30)) &&
+             (!('paymentQrData' in data) || (data.paymentQrData is string && data.paymentQrData.size() <= 600000)) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. Users (Private PII + subscription status)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+
+      allow create: if isValidId(userId) && isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().email == request.auth.token.email &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'subscriptionStatus', 'planType', 'freeAccess', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'role', 'subscriptionStatus', 'planType', 'freeAccess', 'subscriptionStartAt', 'subscriptionExpiryAt', 'selectedClass', 'language', 'notificationsEnabled', 'quietHoursStart', 'quietHoursEnd', 'currentStreak', 'longestStreak', 'lastStudyDate', 'studyDays', 'weeklyStudyMinutes', 'online', 'blockedUserIds', 'aiQuestionsCount', 'aiDailyDate', 'aiDailyCount', 'lastSeenAt', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidUserProfile(incoming()) &&
+                       (
+                         (isSuperAdmin() && incoming().role == 'super_admin' && incoming().subscriptionStatus == 'active' && incoming().planType == 'admin_free' && incoming().freeAccess == true) ||
+                         (!isSuperAdmin() && incoming().role == 'student' && incoming().subscriptionStatus == 'inactive' && incoming().planType == 'none' && incoming().freeAccess == false)
+                       );
+
+      allow update: if isValidId(userId) && isSignedIn() && isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         // Super admin can manage student AI limit plans, never downgrade super_admin role
+                         (isSuperAdmin() &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['subscriptionStatus', 'planType', 'freeAccess', 'subscriptionStartAt', 'subscriptionExpiryAt', 'displayName', 'selectedClass', 'language', 'notificationsEnabled', 'quietHoursStart', 'quietHoursEnd', 'currentStreak', 'longestStreak', 'lastStudyDate', 'studyDays', 'weeklyStudyMinutes', 'online', 'blockedUserIds', 'aiQuestionsCount', 'aiDailyDate', 'aiDailyCount', 'lastSeenAt', 'updatedAt'])) ||
+                         // Student can only update own non-privileged profile/streak/preference fields & monotonic daily AI counter
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().subscriptionStatus == existing().subscriptionStatus &&
+                          incoming().planType == existing().planType &&
+                          incoming().freeAccess == existing().freeAccess &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'selectedClass', 'language', 'notificationsEnabled', 'quietHoursStart', 'quietHoursEnd', 'currentStreak', 'longestStreak', 'lastStudyDate', 'studyDays', 'weeklyStudyMinutes', 'online', 'blockedUserIds', 'aiQuestionsCount', 'aiDailyDate', 'aiDailyCount', 'lastSeenAt', 'updatedAt']) &&
+                          (
+                            !incoming().diff(existing()).affectedKeys().hasAny(['aiDailyDate', 'aiDailyCount']) ||
+                            (
+                              incoming().aiDailyDate == existing().get('aiDailyDate', '') &&
+                              incoming().aiDailyCount >= existing().get('aiDailyCount', 0)
+                            ) ||
+                            (
+                              incoming().aiDailyDate > existing().get('aiDailyDate', '') &&
+                              incoming().aiDailyCount == 1
+                            )
+                          ))
+                       );
+
+      // Protect super admin account from deletion
+      allow delete: if false;
+
+      // User private PDFs — strictly owner-only
+      match /private_pdfs/{pdfId} {
+        allow get: if isValidId(userId) && isValidId(pdfId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(pdfId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'fileSizeBytes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'subject', 'localUri', 'fileSizeBytes', 'pageCount', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidPrivatePdf(incoming());
+        allow update: if isValidId(userId) && isValidId(pdfId) && isOwner(userId) &&
+                         isValidPrivatePdf(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'localUri', 'pageCount', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(pdfId) && isOwner(userId);
+      }
+
+      // Synced bookmarks
+      match /bookmarks/{bookmarkId} {
+        allow get: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'resourceId', 'title', 'pageNumber', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'resourceId', 'title', 'pageNumber', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidBookmark(incoming());
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+      }
+
+      // Synced study notes
+      match /study_notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(noteId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'content', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'resourceId', 'title', 'content', 'subject', 'classLevel', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidStudyNote(incoming());
+        allow update: if isValidId(userId) && isValidId(noteId) && isOwner(userId) &&
+                         isValidStudyNote(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'subject', 'classLevel', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+      }
+
+      // Synced PDF annotations
+      match /annotations/{annotationId} {
+        allow get: if isValidId(userId) && isValidId(annotationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(annotationId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'resourceId', 'pageNumber', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'resourceId', 'pageNumber', 'strokesJson', 'noteText', 'updatedAt']) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidAnnotation(incoming());
+        allow update: if isValidId(userId) && isValidId(annotationId) && isOwner(userId) &&
+                         isValidAnnotation(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().resourceId == existing().resourceId &&
+                         incoming().pageNumber == existing().pageNumber &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['strokesJson', 'noteText', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(annotationId) && isOwner(userId);
+      }
+
+      // Practice attempts
+      match /practice_attempts/{attemptId} {
+        allow get: if isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isSuperAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+        allow create: if isValidId(userId) && isValidId(attemptId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'classLevel', 'subject', 'chapter', 'score', 'totalQuestions', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'classLevel', 'subject', 'chapter', 'score', 'totalQuestions', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidPracticeAttempt(incoming());
+        allow update, delete: if false;
+      }
+
+      // AI conversation messages
+      match /ai_messages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(messageId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'role', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'role', 'text', 'language', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidAiMessage(incoming());
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+      }
+    }
+
+    // 2. Non-PII student directory for student-to-student chat discovery
+    match /student_directory/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn() && existing().visibility == 'students';
+      allow create: if isValidId(userId) && isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'selectedClass', 'visibility', 'online', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'selectedClass', 'visibility', 'online', 'lastSeenAt', 'updatedAt']) &&
+                       isValidDirectoryEntry(incoming());
+      allow update: if isValidId(userId) && isOwner(userId) &&
+                       isValidDirectoryEntry(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'selectedClass', 'visibility', 'online', 'lastSeenAt', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 3. Official educational resources (admin creates/updates/deletes)
+    match /resources/{resourceId} {
+      allow get: if isValidId(resourceId) && isSignedIn() && (isSuperAdmin() || existing().visibility == 'public');
+      allow list: if isSignedIn() && (isSuperAdmin() || existing().visibility == 'public');
+      allow create: if isValidId(resourceId) && isSuperAdmin() &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerId', 'title', 'classLevel', 'subject', 'chapter', 'lessonNumber', 'contentType', 'visibility', 'fileSizeBytes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'title', 'description', 'classLevel', 'subject', 'chapter', 'lessonNumber', 'contentType', 'visibility', 'fileUrl', 'storagePath', 'bodyText', 'fileSizeBytes', 'mimeType', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidStudyResource(incoming());
+      allow update: if isValidId(resourceId) && isSuperAdmin() &&
+                       isValidStudyResource(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'classLevel', 'subject', 'chapter', 'lessonNumber', 'contentType', 'fileUrl', 'storagePath', 'bodyText', 'fileSizeBytes', 'mimeType', 'updatedAt']);
+      allow delete: if isValidId(resourceId) && isSuperAdmin();
+    }
+
+    // 4. Official practice questions (admin manages)
+    match /practice_questions/{questionId} {
+      allow get: if isValidId(questionId) && isSignedIn() && (isSuperAdmin() || existing().visibility == 'public');
+      allow list: if isSignedIn() && (isSuperAdmin() || existing().visibility == 'public');
+      allow create: if isValidId(questionId) && isSuperAdmin() &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerId', 'classLevel', 'subject', 'chapter', 'questionType', 'difficulty', 'prompt', 'correctAnswer', 'explanation', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'classLevel', 'subject', 'chapter', 'questionType', 'difficulty', 'prompt', 'options', 'correctAnswer', 'explanation', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidPracticeQuestion(incoming());
+      allow update: if isValidId(questionId) && isSuperAdmin() &&
+                       isValidPracticeQuestion(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['classLevel', 'subject', 'chapter', 'questionType', 'difficulty', 'prompt', 'options', 'correctAnswer', 'explanation', 'updatedAt']);
+      allow delete: if isValidId(questionId) && isSuperAdmin();
+    }
+
+    // 5. Private payment screenshot reports (student owner + super admin only)
+    match /payment_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (isSuperAdmin() || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (isSuperAdmin() || existing().userId == request.auth.uid);
+      allow create: if isValidId(reportId) && isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().studentEmail == request.auth.token.email &&
+                       incoming().status == 'pending' &&
+                       incoming().subscriptionActivated == false &&
+                       (!('adminReply' in incoming()) || incoming().adminReply == '') &&
+                       (!('internalNote' in incoming()) || incoming().internalNote == '') &&
+                       incoming().keys().hasAll(['userId', 'studentName', 'studentEmail', 'planType', 'claimedAmountNpr', 'provider', 'status', 'subscriptionActivated', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'studentName', 'studentEmail', 'planType', 'claimedAmountNpr', 'provider', 'transactionRef', 'message', 'screenshotData', 'status', 'adminReply', 'internalNote', 'subscriptionActivated', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidPaymentReport(incoming());
+      allow update: if isValidId(reportId) && isSignedIn() && isValidPaymentReport(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().studentEmail == existing().studentEmail &&
+                       incoming().planType == existing().planType &&
+                       incoming().claimedAmountNpr == existing().claimedAmountNpr &&
+                       incoming().provider == existing().provider &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         (isSuperAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'internalNote', 'subscriptionActivated', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'pending' &&
+                          incoming().status == 'pending' &&
+                          incoming().subscriptionActivated == existing().subscriptionActivated &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['message', 'transactionRef', 'updatedAt']))
+                       );
+      allow delete: if isValidId(reportId) && isSuperAdmin();
+    }
+
+    // 6. Verified payment ledger (admin only write; owner or admin read)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (isSuperAdmin() || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (isSuperAdmin() || existing().userId == request.auth.uid);
+      allow create: if isValidId(paymentId) && isSuperAdmin() &&
+                       incoming().keys().hasAll(['userId', 'provider', 'transactionId', 'amountNpr', 'currency', 'planType', 'status', 'subscriptionActivated', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'studentName', 'studentEmail', 'provider', 'transactionId', 'amountNpr', 'currency', 'planType', 'status', 'subscriptionActivated', 'expiryAt', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidPaymentRecord(incoming());
+      allow update: if isValidId(paymentId) && isSuperAdmin() &&
+                       isValidPaymentRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'subscriptionActivated', 'expiryAt']);
+      allow delete: if false;
+    }
+
+    // 7. Subscription history audit trail
+    match /subscription_history/{historyId} {
+      allow get: if isValidId(historyId) && isSignedIn() && (isSuperAdmin() || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (isSuperAdmin() || existing().userId == request.auth.uid);
+      allow create: if isValidId(historyId) && isSuperAdmin() &&
+                       incoming().actorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'actorUid', 'action', 'planType', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'actorUid', 'action', 'planType', 'daysDelta', 'note', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidSubscriptionHistory(incoming());
+      allow update, delete: if false;
+    }
+
+    // 8. Private 1:1 student chat conversations
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn() && request.auth.uid in existing().participantIds;
+      allow list: if isSignedIn() && request.auth.uid in existing().participantIds;
+      allow create: if isValidId(conversationId) && isSignedIn() &&
+                       request.auth.uid in incoming().participantIds &&
+                       incoming().lastSenderId == request.auth.uid &&
+                       incoming().keys().hasAll(['participantIds', 'lastMessage', 'lastSenderId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['participantIds', 'participantNames', 'lastMessage', 'lastSenderId', 'unreadCounts', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidConversation(incoming());
+      allow update: if isValidId(conversationId) && isSignedIn() &&
+                       request.auth.uid in existing().participantIds &&
+                       isValidConversation(incoming()) &&
+                       incoming().participantIds == existing().participantIds &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'unreadCounts', 'participantNames', 'updatedAt']);
+      allow delete: if isSuperAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId) && isValidId(messageId) && isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isValidId(conversationId) && isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isValidId(conversationId) && isValidId(messageId) && isSignedIn() &&
+                         incoming().keys().hasAll(['memberUids', 'senderId', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'senderId', 'text', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidChatMessage(incoming());
+        allow update: if false;
+        allow delete: if isSuperAdmin();
+      }
+    }
+
+    // 9. Notifications (announcements, study reminders, and admin-only payment alerts)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() &&
+                    (isSuperAdmin() || existing().audience == 'all' ||
+                     (existing().audience == 'user' && existing().targetUserId == request.auth.uid));
+      allow list: if isSignedIn() &&
+                     (isSuperAdmin() || existing().audience == 'all' ||
+                      (existing().audience == 'user' && existing().targetUserId == request.auth.uid));
+      allow create: if isValidId(notificationId) && isSignedIn() &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().keys().hasAll(['audience', 'senderId', 'title', 'body', 'category', 'createdAt']) &&
+                       incoming().keys().hasOnly(['audience', 'targetUserId', 'senderId', 'title', 'body', 'category', 'read', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidNotification(incoming()) &&
+                       (
+                         isSuperAdmin() ||
+                         (incoming().audience == 'admin' && incoming().category == 'payment_alert')
+                       );
+      allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isSuperAdmin() ||
+                        (existing().audience == 'user' && existing().targetUserId == request.auth.uid &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read'])));
+      allow delete: if isValidId(notificationId) && isSuperAdmin();
+    }
+
+    // 10. Abuse reports from student chat
+    match /abuse_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(reportId) && isSignedIn() &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().keys().hasAll(['reporterId', 'reportedUserId', 'reason', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'reportedUserId', 'conversationId', 'reason', 'status', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidAbuseReport(incoming());
+      allow update: if isValidId(reportId) && isSuperAdmin() &&
+                       isValidAbuseReport(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(reportId) && isSuperAdmin();
+    }
+
+    // 11. Public non-secret app config (e.g., gateway configuration status)
+    match /app_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if false;
+      allow create, update: if isValidId(configId) && isSuperAdmin() && isValidAppConfig(incoming());
+      allow delete: if false;
+    }
+  }
+}

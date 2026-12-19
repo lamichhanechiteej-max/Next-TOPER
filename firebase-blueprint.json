@@ -1,0 +1,338 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated student or super-admin profile with server-controlled subscription state and study streaks.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Full display name" },
+        "email": { "type": "string", "description": "Verified Google email address" },
+        "photoUrl": { "type": "string", "description": "Profile photo URL" },
+        "role": { "type": "string", "enum": ["student", "super_admin"] },
+        "subscriptionStatus": { "type": "string", "enum": ["active", "inactive", "expired", "cancelled"] },
+        "planType": { "type": "string", "enum": ["none", "weekly", "monthly", "yearly", "admin_free"] },
+        "freeAccess": { "type": "boolean" },
+        "subscriptionStartAt": { "type": "string", "format": "date-time" },
+        "subscriptionExpiryAt": { "type": "string", "format": "date-time" },
+        "selectedClass": { "type": "integer" },
+        "language": { "type": "string", "enum": ["en", "ne"] },
+        "notificationsEnabled": { "type": "boolean" },
+        "quietHoursStart": { "type": "integer" },
+        "quietHoursEnd": { "type": "integer" },
+        "currentStreak": { "type": "integer" },
+        "longestStreak": { "type": "integer" },
+        "lastStudyDate": { "type": "string" },
+        "studyDays": { "type": "array" },
+        "weeklyStudyMinutes": { "type": "integer" },
+        "online": { "type": "boolean" },
+        "blockedUserIds": { "type": "array" },
+        "aiQuestionsCount": { "type": "integer" },
+        "aiDailyDate": { "type": "string", "description": "Calendar day yyyy-MM-dd for daily AI quota" },
+        "aiDailyCount": { "type": "integer", "description": "AI requests consumed on aiDailyDate (max 10 free, 50 paid)" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "role", "subscriptionStatus", "planType", "freeAccess", "createdAt", "updatedAt"]
+    },
+    "StudentDirectoryEntry": {
+      "title": "StudentDirectoryEntry",
+      "description": "Non-PII directory entry used for student-to-student chat discovery.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "selectedClass": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["students"] },
+        "online": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "selectedClass", "visibility", "online", "updatedAt"]
+    },
+    "StudyResource": {
+      "title": "StudyResource",
+      "description": "Official admin-published PDF, Notes, or Practice resource.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "classLevel": { "type": "integer" },
+        "subject": { "type": "string" },
+        "chapter": { "type": "string" },
+        "lessonNumber": { "type": "integer" },
+        "contentType": { "type": "string", "enum": ["PDF", "NOTES", "PRACTICE"] },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "fileUrl": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "bodyText": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "mimeType": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "classLevel", "subject", "chapter", "lessonNumber", "contentType", "visibility", "fileSizeBytes", "createdAt", "updatedAt"]
+    },
+    "PrivatePdf": {
+      "title": "PrivatePdf",
+      "description": "Student private uploaded PDF metadata visible only to the uploading student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "localUri": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "pageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "fileSizeBytes", "createdAt", "updatedAt"]
+    },
+    "PracticeQuestion": {
+      "title": "PracticeQuestion",
+      "description": "Structured practice question for chapter-wise quizzes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "classLevel": { "type": "integer" },
+        "subject": { "type": "string" },
+        "chapter": { "type": "string" },
+        "questionType": { "type": "string", "enum": ["MCQ", "SHORT", "NUMERICAL", "TRUE_FALSE"] },
+        "difficulty": { "type": "string", "enum": ["EASY", "MEDIUM", "HARD"] },
+        "prompt": { "type": "string" },
+        "options": { "type": "array" },
+        "correctAnswer": { "type": "string" },
+        "explanation": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "classLevel", "subject", "chapter", "questionType", "difficulty", "prompt", "correctAnswer", "explanation", "visibility", "createdAt", "updatedAt"]
+    },
+    "PaymentReport": {
+      "title": "PaymentReport",
+      "description": "Student-submitted payment screenshot report for manual admin review.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string" },
+        "planType": { "type": "string", "enum": ["monthly", "yearly"] },
+        "claimedAmountNpr": { "type": "integer" },
+        "provider": { "type": "string", "enum": ["esewa", "khalti"] },
+        "transactionRef": { "type": "string" },
+        "message": { "type": "string" },
+        "screenshotData": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminReply": { "type": "string" },
+        "internalNote": { "type": "string" },
+        "subscriptionActivated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentName", "studentEmail", "planType", "claimedAmountNpr", "provider", "status", "subscriptionActivated", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Verified payment ledger entry managed by backend or super admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string" },
+        "provider": { "type": "string", "enum": ["esewa", "khalti", "admin_grant"] },
+        "transactionId": { "type": "string" },
+        "amountNpr": { "type": "integer" },
+        "currency": { "type": "string" },
+        "planType": { "type": "string", "enum": ["monthly", "yearly", "admin_free"] },
+        "status": { "type": "string", "enum": ["verified", "failed", "refunded"] },
+        "subscriptionActivated": { "type": "boolean" },
+        "expiryAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "provider", "transactionId", "amountNpr", "currency", "planType", "status", "subscriptionActivated", "createdAt"]
+    },
+    "SubscriptionHistory": {
+      "title": "SubscriptionHistory",
+      "description": "Audit log of subscription activations, extensions, and cancellations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "action": { "type": "string" },
+        "planType": { "type": "string" },
+        "daysDelta": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "actorUid", "action", "planType", "createdAt"]
+    },
+    "ChatConversation": {
+      "title": "ChatConversation",
+      "description": "Private 1:1 student text-only chat thread.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "participantNames": { "type": "object" },
+        "lastMessage": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "unreadCounts": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "lastMessage", "lastSenderId", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a private 1:1 student chat conversation.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "senderId": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "senderId", "text", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Announcements, study reminders, or super-admin-only payment alerts.",
+      "type": "object",
+      "properties": {
+        "audience": { "type": "string", "enum": ["all", "user", "admin"] },
+        "targetUserId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["announcement", "study", "payment_alert", "subscription"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["audience", "senderId", "title", "body", "category", "createdAt"]
+    },
+    "BookmarkItem": {
+      "title": "BookmarkItem",
+      "description": "Synced PDF page or resource bookmark.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "resourceId": { "type": "string" },
+        "title": { "type": "string" },
+        "pageNumber": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "resourceId", "title", "pageNumber", "createdAt"]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Synced personal note written by a student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "resourceId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "subject": { "type": "string" },
+        "classLevel": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "content", "createdAt", "updatedAt"]
+    },
+    "PdfAnnotation": {
+      "title": "PdfAnnotation",
+      "description": "Synced annotation strokes and text notes for a PDF page.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "resourceId": { "type": "string" },
+        "pageNumber": { "type": "integer" },
+        "strokesJson": { "type": "string" },
+        "noteText": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "resourceId", "pageNumber", "updatedAt"]
+    },
+    "PracticeAttempt": {
+      "title": "PracticeAttempt",
+      "description": "Completed practice quiz attempt synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "classLevel": { "type": "integer" },
+        "subject": { "type": "string" },
+        "chapter": { "type": "string" },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "classLevel", "subject", "chapter", "score", "totalQuestions", "createdAt"]
+    },
+    "AiMessage": {
+      "title": "AiMessage",
+      "description": "Synced AI tutor conversation message.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "language": { "type": "string", "enum": ["en", "ne"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "createdAt"]
+    },
+    "AbuseReport": {
+      "title": "AbuseReport",
+      "description": "Moderation report filed by a student from student chat.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reportedUserId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reportedUserId", "reason", "status", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Non-secret public configuration flags controlled by super admin.",
+      "type": "object",
+      "properties": {
+        "esewaConfigured": { "type": "boolean" },
+        "khaltiConfigured": { "type": "boolean" },
+        "backendVerificationUrl": { "type": "string" },
+        "studentPdfUploadsEnabled": { "type": "boolean" },
+        "recipientName": { "type": "string" },
+        "recipientPhone": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["esewaConfigured", "khaltiConfigured", "studentPdfUploadsEnabled", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profile and subscription status" },
+    "/users/{userId}/private_pdfs/{pdfId}": { "schema": { "$ref": "#/entities/PrivatePdf" }, "description": "Private student PDFs" },
+    "/users/{userId}/bookmarks/{bookmarkId}": { "schema": { "$ref": "#/entities/BookmarkItem" }, "description": "Synced bookmarks" },
+    "/users/{userId}/study_notes/{noteId}": { "schema": { "$ref": "#/entities/StudyNote" }, "description": "Synced study notes" },
+    "/users/{userId}/annotations/{annotationId}": { "schema": { "$ref": "#/entities/PdfAnnotation" }, "description": "Synced PDF annotations" },
+    "/users/{userId}/practice_attempts/{attemptId}": { "schema": { "$ref": "#/entities/PracticeAttempt" }, "description": "Quiz attempt history" },
+    "/users/{userId}/ai_messages/{messageId}": { "schema": { "$ref": "#/entities/AiMessage" }, "description": "AI tutor chat history" },
+    "/student_directory/{userId}": { "schema": { "$ref": "#/entities/StudentDirectoryEntry" }, "description": "Non-PII directory for chat" },
+    "/resources/{resourceId}": { "schema": { "$ref": "#/entities/StudyResource" }, "description": "Admin-published educational materials" },
+    "/practice_questions/{questionId}": { "schema": { "$ref": "#/entities/PracticeQuestion" }, "description": "Structured practice questions" },
+    "/payment_reports/{reportId}": { "schema": { "$ref": "#/entities/PaymentReport" }, "description": "Private payment screenshot reports" },
+    "/payments/{paymentId}": { "schema": { "$ref": "#/entities/PaymentRecord" }, "description": "Verified payment ledger" },
+    "/subscription_history/{historyId}": { "schema": { "$ref": "#/entities/SubscriptionHistory" }, "description": "Subscription audit trail" },
+    "/conversations/{conversationId}": { "schema": { "$ref": "#/entities/ChatConversation" }, "description": "Student 1:1 chat metadata" },
+    "/conversations/{conversationId}/messages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Private chat messages" },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "Announcements and admin alerts" },
+    "/abuse_reports/{reportId}": { "schema": { "$ref": "#/entities/AbuseReport" }, "description": "Student chat abuse reports" },
+    "/app_config/{configId}": { "schema": { "$ref": "#/entities/AppConfig" }, "description": "Non-secret app and payment status config" }
+  }
+}

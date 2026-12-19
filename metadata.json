@@ -1,0 +1,6 @@
+{
+  "name": "Next Study",
+  "description": "Online and offline educational platform for Class 5-10 with PDF library, annotations, practice quizzes, AI study tutor, student chat, streaks, eSewa/Khalti payments, and admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
